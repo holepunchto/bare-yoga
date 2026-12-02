@@ -1,4 +1,5 @@
 const test = require('brittle')
+const Thread = require('bare-thread')
 const { Node, Config, constants } = require('.')
 
 const { EDGE, FLEX_DIRECTION, JUSTIFY, ALIGN, MEASURE_MODE, GUTTER } = constants
@@ -654,4 +655,14 @@ test('inspects as its own class', (t) => {
 
   node.destroy()
   config.destroy()
+})
+
+// A thread tears its environment down as it exits, which releases the nodes it
+// left behind along with their measure functions.
+test('a thread exits with a measured node left behind', (t) => {
+  const thread = new Thread(require.resolve('./test/fixtures/measured-node'))
+
+  thread.join()
+
+  t.ok(thread.joined)
 })

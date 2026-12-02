@@ -31,6 +31,7 @@
   "author": "Holepunch",
   "license": "Apache-2.0",
   "devDependencies": {
+    "bare-thread": "^1.4.0",
     "brittle": "^3.18.0",
     "cmake-bare": "^1.6.5",
     "cmake-fetch": "^1.0.0",

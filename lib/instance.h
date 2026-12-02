@@ -17,10 +17,10 @@ typedef struct {
   bare_yoga_registry_t nodes;
   bare_yoga_registry_t configs;
 
-  // Where a measure function writes its result, read back once it returns.
-  double measured[2];
-
-  uint32_t refs;
+  // Where a measure function writes its result, read back once it returns. The
+  // buffer belongs to JavaScript, so a view of it never outlives its memory.
+  double *measured;
+  js_ref_t *measured_buffer;
 } bare_yoga_instance_t;
 
 // The node data is defined with the node bindings, but freeing what an
@@ -41,20 +41,13 @@ bare_yoga__typed_instance(js_typed_callback_info_t *info) {
   return (bare_yoga_instance_t *) data;
 }
 
-static inline void
-bare_yoga__instance_retain(bare_yoga_instance_t *instance) {
-  instance->refs++;
-}
-
 // Called from a finalizer rather than a teardown callback, so the environment
 // is still there for the measure functions of nodes that were never destroyed.
 static void
-bare_yoga__instance_release(bare_yoga_instance_t *instance) {
+bare_yoga__on_instance_release(js_env_t *env, void *data, void *finalize_hint) {
   int err;
 
-  assert(instance->refs > 0);
-
-  if (--instance->refs > 0) return;
+  bare_yoga_instance_t *instance = (bare_yoga_instance_t *) finalize_hint;
 
   for (uint32_t tag = 1; tag < instance->nodes.len; tag++) {
     YGNodeRef node = (YGNodeRef) instance->nodes.slots[tag].value;
@@ -65,7 +58,7 @@ bare_yoga__instance_release(bare_yoga_instance_t *instance) {
 
     if (data != NULL) {
       if (data->measure != NULL) {
-        err = js_delete_reference(data->env, data->measure);
+        err = js_delete_reference(env, data->measure);
         assert(err == 0);
       }
 
@@ -84,15 +77,13 @@ bare_yoga__instance_release(bare_yoga_instance_t *instance) {
   bare_yoga__registry_destroy(&instance->nodes);
   bare_yoga__registry_destroy(&instance->configs);
 
+  err = js_delete_reference(env, instance->measured_buffer);
+  assert(err == 0);
+
   free(instance);
 }
 
-static void
-bare_yoga__on_instance_release(js_env_t *env, void *data, void *finalize_hint) {
-  bare_yoga__instance_release((bare_yoga_instance_t *) finalize_hint);
-}
-
-// The instance lives as long as `exports` and anything else that retains it.
+// The instance lives as long as `exports`, which it is released with.
 static bare_yoga_instance_t *
 bare_yoga__instance_create(js_env_t *env, js_value_t *exports) {
   int err;
@@ -103,9 +94,12 @@ bare_yoga__instance_create(js_env_t *env, js_value_t *exports) {
   bare_yoga__registry_init(&instance->nodes);
   bare_yoga__registry_init(&instance->configs);
 
-  instance->measured[0] = 0;
-  instance->measured[1] = 0;
-  instance->refs = 1;
+  js_value_t *buffer;
+  err = js_create_arraybuffer(env, sizeof(double) * 2, (void **) &instance->measured, &buffer);
+  assert(err == 0);
+
+  err = js_create_reference(env, buffer, 1, &instance->measured_buffer);
+  assert(err == 0);
 
   err = js_add_finalizer(env, exports, instance, bare_yoga__on_instance_release, instance, NULL);
   assert(err == 0);

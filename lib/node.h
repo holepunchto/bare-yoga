@@ -99,11 +99,8 @@ bare_yoga_measured(js_env_t *env, js_callback_info_t *info) {
   err = js_get_callback_info(env, info, NULL, NULL, NULL, (void **) &instance);
   assert(err == 0);
 
-  // The buffer points into the instance, so it holds on to it.
-  bare_yoga__instance_retain(instance);
-
   js_value_t *result;
-  err = js_create_external_arraybuffer(env, instance->measured, sizeof(instance->measured), bare_yoga__on_instance_release, instance, &result);
+  err = js_get_reference_value(env, instance->measured_buffer, &result);
   assert(err == 0);
 
   return result;
